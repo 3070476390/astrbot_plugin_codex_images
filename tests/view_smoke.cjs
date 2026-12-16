@@ -15,11 +15,11 @@ const settings = Object.fromEntries(Object.entries(schema).filter(([, value]) =>
     page.on('pageerror', error => errors.push(error.message));
     await page.route('http://127.0.0.1:9911/**', async route => {
       const name = new URL(route.request().url()).pathname.split('/').pop() || 'index.html';
-      if (!['index.html', 'app.js', 'gallery.js', 'style.css'].includes(name)) return route.abort();
-      await route.fulfill({ path: path.join(root, 'views/dashboard', name), contentType: name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html' });
+      if (!['index.html', 'app.js', 'gallery.js', 'style.css', 'icon.png'].includes(name)) return route.abort();
+      await route.fulfill({ path: path.join(root, 'views/dashboard', name) });
     });
     await page.addInitScript(settings => {
-      let state = {version: '0.8.4', settings, account: {status: 'signed_out', message: '尚未登录统一账号。'}, openai_key_configured: false, openai_key_revision: 'initial', quota: null, login_pending: false, busy: false, active_tasks: 0};
+      let state = {version: '0.8.5', settings, account: {status: 'signed_out', message: '尚未登录统一账号。'}, openai_key_configured: false, openai_key_revision: 'initial', quota: null, login_pending: false, busy: false, active_tasks: 0};
       const thumbnail = 'UklGRjYAAABXRUJQVlA4ICoAAACQAQCdASoIAAYAAUAmJaACdLoAA5gA/tom/xbSOhU6v/jeOtvrb2UAAAA=';
       const gallery = Array.from({length: 13}, (_, index) => ({
         id: index.toString(16).padStart(32, '0'), created: 1793700000 - index * 5,
@@ -92,6 +92,15 @@ const settings = Object.fromEntries(Object.entries(schema).filter(([, value]) =>
     }, settings);
     await page.goto('http://127.0.0.1:9911/');
     await page.getByText('已连接插件后端').waitFor();
+    assert.equal(await page.locator('h1').innerText(), 'Codex 绘图');
+    assert.equal(await page.locator('.brand-icon').evaluate(img => img.naturalWidth), 96);
+    assert.equal(await page.locator('#open-workspace').getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator('#save').evaluate(button => button.getBoundingClientRect().bottom <= innerHeight),
+      'the save action should be reachable at the top of a long settings form');
+    for (const [key, spec] of Object.entries(schema)) {
+      assert.equal(spec.invisible, true, key + ' must not duplicate the dashboard setting');
+      assert.equal(await page.locator('#settings-form #' + key).count(), 1, key + ' must be configurable in the extension');
+    }
     assert.equal(await page.locator('#users-summary').innerText(), '仅聊天管理员');
     assert.equal(await page.locator('#refresh-quota').isDisabled(), true);
     assert.equal(await page.locator('#openai_api_enabled').isChecked(), false);
@@ -116,6 +125,20 @@ const settings = Object.fromEntries(Object.entries(schema).filter(([, value]) =>
     await page.locator('#refresh-openai-models').click();
     await page.getByText('模拟模型目录读取失败。', {exact: true}).waitFor();
     assert.equal(await page.locator('#openai_image_model').inputValue(), 'gpt-image-2');
+    await page.locator('#openai_image_model').selectOption({label: '手动输入模型 ID…'});
+    assert.equal(await page.locator('#manual-model').evaluate(input => input.checkValidity()), false);
+    await page.locator('#manual-model').fill('gpt-image-1');
+    await page.locator('#reset').click();
+    assert.equal(await page.locator('#manual-model').isVisible(), false);
+    assert.equal(await page.locator('#openai_image_model').inputValue(), settings.openai_image_model);
+    await page.locator('#openai_image_model').selectOption({label: '手动输入模型 ID…'});
+    await page.locator('#manual-model').fill('gpt-image-2');
+    await page.locator('#refresh-openai-models').click();
+    assert.equal(await page.locator('#manual-model').inputValue(), 'gpt-image-2');
+    await page.locator('#save').click();
+    await page.getByText('设置已保存，将用于下一次任务。').waitFor();
+    assert.equal(await page.locator('#openai_image_model').inputValue(), 'gpt-image-2');
+    assert.equal(await page.locator('#manual-model').isVisible(), false);
     await page.evaluate(() => {
       window.rejectModelList = false;
       window.openAIModels = ['gpt-image-1.5'];
@@ -125,10 +148,8 @@ const settings = Object.fromEntries(Object.entries(schema).filter(([, value]) =>
     assert.equal(await page.locator('#openai_image_model').inputValue(), 'gpt-image-2');
     assert.equal(await page.locator('#openai_image_model option[value="gpt-image-1.5"]').count(), 1);
     assert.equal(await page.locator('#openai_image_model option[value="gpt-image-2.6-flare"]').count(), 0);
-    await page.locator('#save').click();
-    await page.getByText('设置已保存，将用于下一次任务。').waitFor();
-    assert.equal(await page.locator('#openai_image_model').inputValue(), 'gpt-image-2');
-    assert.equal(await page.evaluate(() => window.openAIModelCalls), 3);
+    assert.equal(await page.locator('#save').isDisabled(), true, 'refreshing the list must not dirty the form');
+    assert.equal(await page.evaluate(() => window.openAIModelCalls), 4);
     assert.equal(await page.locator('#openai_image_quality').inputValue(), 'low');
     assert.equal(await page.locator('#openai_api_key').inputValue(), '');
     assert.ok((await page.locator('#openai-key-status').innerText()).includes('已保存 API Key'));
@@ -183,7 +204,7 @@ const settings = Object.fromEntries(Object.entries(schema).filter(([, value]) =>
     assert.equal(await page.evaluate(() => window.quotaCalls), 1, 'state polling must not fetch quota');
     await page.evaluate(() => window.setBusy(false));
     await page.waitForFunction(() => !document.querySelector('#refresh-quota').disabled);
-    fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: path.join(root, 'dist/dashboard-preview.png'), fullPage: true });
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.waitForTimeout(200);

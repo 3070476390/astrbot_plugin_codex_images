@@ -3,6 +3,7 @@ import { initGallery } from "./gallery.js";
 const $ = (id) => document.getElementById(id);
 const bridge = window.AstrBotPluginView || window.AstrBotPluginPage;
 const numeric = ["max_sessions", "request_timeout", "login_timeout", "generation_timeout", "max_image_mb", "max_prompt_chars"];
+const manualModel = "__manual__";
 let current = null, dirty = false, operationPending = false, connected = false, sequence = 0, pollTimer;
 let openAIModels = [], modelRequestId = 0, loadingModels = false;
 
@@ -10,6 +11,11 @@ function notice(message, error = false) {
   $("notice").textContent = message;
   $("notice").classList.toggle("error", error);
   $("notice").hidden = !message;
+}
+
+function settingsFeedback(message = "保存后对新任务生效，无需重启插件。", error = false) {
+  $("settings-feedback").textContent = message;
+  $("settings-feedback").classList.toggle("error", error);
 }
 
 function connection(ok) {
@@ -27,18 +33,21 @@ function fillForm(settings) {
     else element.value = Array.isArray(value) ? value.join("\n") : value;
   }
   $("openai_api_key").value = "";
+  $("manual-model").value = "";
   $("clear-openai-key").checked = false;
   dirty = false;
+  settingsFeedback();
   formHints();
 }
 
 function showOpenAIModels(selection = $("openai_image_model").value) {
   const select = $("openai_image_model");
   const options = openAIModels.map((model) => new Option(model, model));
-  if (selection && !openAIModels.includes(selection)) {
-    options.unshift(new Option(openAIModels.length ? `${selection}（当前选择，未出现在目录中）` : selection, selection));
+  const retained = selection === manualModel ? current.settings.openai_image_model : selection;
+  if (retained && !openAIModels.includes(retained)) {
+    options.unshift(new Option(openAIModels.length ? `${retained}（未出现在目录中）` : retained, retained));
   }
-  select.replaceChildren(...options);
+  select.replaceChildren(...options, new Option("手动输入模型 ID…", manualModel));
   select.value = selection;
 }
 
@@ -78,6 +87,9 @@ async function loadOpenAIModels() {
 
 function formHints() {
   $("openai_api_key").disabled = $("clear-openai-key").checked;
+  const manual = $("openai_image_model").value === manualModel;
+  $("manual-model-field").hidden = !manual;
+  $("manual-model").disabled = !manual;
   const allowAll = $("allow_all_users").checked;
   $("allowed_users").disabled = allowAll;
   $("allowlist-hint").textContent = allowAll
@@ -93,14 +105,17 @@ function controls() {
   $("settings-fields").disabled = blocked;
   $("refresh-openai-models").disabled = blocked || !current?.openai_key_configured || loadingModels
     || Boolean($("openai_api_key").value.trim()) || $("clear-openai-key").checked;
-  $("save").disabled = blocked || !dirty || busy || current?.active_tasks > 0;
+  const waitForTask = busy || current?.active_tasks > 0;
+  $("save").disabled = blocked || !dirty || waitForTask;
   $("reset").disabled = blocked || !dirty;
   $("refresh").disabled = blocked || busy;
   $("refresh-quota").disabled = blocked || busy || current?.settings.account_mode !== "shared" || current?.account.status !== "logged_in";
   $("login").disabled = blocked || busy || current?.settings.account_mode !== "shared" || current?.account.status === "logged_in";
   $("logout").disabled = blocked || current?.account.status === "signed_out";
   $("cancel").disabled = blocked || !busy;
-  $("save-state").textContent = dirty ? "有未保存的修改" : current ? "设置已同步" : "正在读取";
+  $("save-state").textContent = dirty
+    ? waitForTask ? "任务结束后可保存" : "有未保存的修改"
+    : current ? "设置已同步" : "正在读取";
   $("save-state").classList.toggle("dirty", dirty);
 }
 
@@ -229,11 +244,12 @@ async function action(endpoint, payload = {}, resetForm = false) {
     if (requestId === sequence) {
       connection(true);
       render(state, resetForm);
-      if (endpoint === "settings") notice("设置已保存，将用于下一次任务。");
+      if (endpoint === "settings") settingsFeedback("设置已保存，将用于下一次任务。");
       if (endpoint === "logout") notice("统一账号已退出。");
     }
   } catch (error) {
-    notice(error.message || "操作失败，请稍后重试。", true);
+    const feedback = endpoint === "settings" ? settingsFeedback : notice;
+    feedback(error.message || "操作失败，请稍后重试。", true);
   } finally {
     operationPending = false;
     controls();
@@ -274,8 +290,14 @@ async function copyField(id) {
   }
 }
 
-$("settings-form").addEventListener("input", () => { dirty = true; formHints(); controls(); });
-$("settings-form").addEventListener("change", () => { dirty = true; formHints(); controls(); });
+function editSettings() {
+  dirty = true;
+  settingsFeedback();
+  formHints();
+  controls();
+}
+$("settings-form").addEventListener("input", editSettings);
+$("settings-form").addEventListener("change", editSettings);
 $("settings-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!current || operationPending) return;
@@ -287,6 +309,9 @@ $("settings-form").addEventListener("submit", (event) => {
     else if (numeric.includes(key)) payload[key] = Number(element.value);
     else if (key === "allowed_users") payload[key] = element.value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
     else payload[key] = element.value.trim();
+  }
+  if (payload.openai_image_model === manualModel) {
+    payload.openai_image_model = $("manual-model").value.trim();
   }
   const apiKey = $("openai_api_key").value.trim();
   if ($("clear-openai-key").checked) payload.openai_api_key = "";

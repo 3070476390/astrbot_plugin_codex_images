@@ -98,7 +98,7 @@ class CodexImagesPlugin(Star):
         if private and not event.is_private_chat():
             raise PluginError("账号操作请私聊机器人发送，设备码不会发送到群聊。")
         if not event.is_private_chat() and not self.config.get("allow_group_images", False):
-            raise PluginError("当前仅允许私聊绘图；管理员可在插件配置中开启群聊绘图。")
+            raise PluginError("当前仅允许私聊绘图。管理员可在「扩展功能 → Codex 绘图」开启群聊绘图。")
         allowed = self.config.get("allowed_users", [])
         platform, sender = event.get_platform_id(), event.get_sender_id()
         if not platform or not sender:
@@ -193,7 +193,7 @@ class CodexImagesPlugin(Star):
             yield event.plain_result(str(exc))
         except Exception as exc:
             logger.error("Codex 登录异常 (%s)", type(exc).__name__)
-            yield event.plain_result("登录遇到内部错误，请检查插件配置和 Codex 版本。")
+            yield event.plain_result("登录遇到内部错误，请检查「扩展功能 → Codex 绘图」中的设置和 Codex 版本。")
 
     @filter.command("codex状态")
     async def status_command(self, event: AstrMessageEvent):

@@ -8,7 +8,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-icon" aria-hidden="true">✦</span><div><h1>Codex 绘图</h1><p>绘图设置与图库</p></div><span class="version">v0.8.4</span></div>
+    <div class="brand"><img class="brand-icon" src="./icon.png" width="43" height="43" alt=""><div><h1>Codex 绘图</h1><p>绘图设置与图库</p></div><span class="version">v0.8.5</span></div>
     <div class="connection"><span id="connection-dot" class="dot"></span><span id="connection-text">正在连接插件…</span></div>
   </header>
   <main>
@@ -49,8 +49,17 @@
       </aside>
       <div class="content">
         <section class="card settings-card" aria-labelledby="settings-title">
-          <div class="settings-header"><div><h3 id="settings-title">绘图设置</h3><p class="muted">保存后对新任务生效，无需重启插件。</p></div><span id="save-state" class="save-state">正在读取</span></div>
           <form id="settings-form">
+            <div class="settings-header">
+              <div>
+                <h3 id="settings-title">绘图设置 <span id="save-state" class="save-state">正在读取</span></h3>
+                <p id="settings-feedback" class="muted" role="status">保存后对新任务生效，无需重启插件。</p>
+              </div>
+              <div class="settings-actions">
+                <button id="reset" type="button" disabled>还原修改</button>
+                <button id="save" type="submit" class="primary" disabled>保存设置</button>
+              </div>
+            </div>
             <fieldset id="settings-fields" disabled>
               <div class="section-label"><span>01</span><h4>账号与访问</h4></div>
               <div class="field"><label for="account_mode">账号模式</label><select id="account_mode" name="account_mode"><option value="shared">统一绘图账号 · 管理员登录</option><option value="personal">每人独立账号 · 用户私聊登录</option></select><p class="hint">统一模式下，允许的聊天用户共享此账号的订阅额度。独立模式会继续使用各自原有的账号。</p></div>
@@ -70,7 +79,7 @@
                 <div class="field"><label for="max_image_mb">图片大小上限 <span class="unit">MB</span></label><input id="max_image_mb" name="max_image_mb" type="number" min="1" max="30" step="1" required></div>
               </div></details>
               <div class="divider"></div>
-              <div class="section-label"><h4>OpenAI API 绘图</h4></div>
+              <div class="section-label"><span>03</span><h4>OpenAI API 绘图</h4></div>
               <div class="field">
                 <label class="toggle-row" for="openai_api_enabled"><span><strong>允许切换到 API 模式</strong><small>有绘图权限的用户可发送 /codex模式 2。出图按 OpenAI API 项目用量计费。</small></span><input id="openai_api_enabled" name="openai_api_enabled" type="checkbox" role="switch"></label>
               </div>
@@ -89,12 +98,15 @@
                     <select id="openai_image_model" name="openai_image_model" aria-describedby="openai-model-status" required></select>
                     <button id="refresh-openai-models" type="button" aria-controls="openai_image_model" disabled>刷新模型</button>
                   </div>
+                  <div id="manual-model-field" hidden>
+                    <label for="manual-model">图像模型 ID</label>
+                    <input id="manual-model" placeholder="例如 gpt-image-2" maxlength="100" spellcheck="false" autocomplete="off" required disabled>
+                  </div>
                   <p id="openai-model-status" class="hint" role="status">保存 API Key 后可读取图片模型。</p>
                 </div>
                 <div class="field"><label for="openai_image_quality">出图质量</label><select id="openai_image_quality" name="openai_image_quality"><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
               </div>
             </fieldset>
-            <div class="form-footer"><p>有任务运行时，请先等待完成再保存。</p><div><button id="reset" type="button" disabled>还原修改</button><button id="save" type="submit" class="primary" disabled>保存设置</button></div></div>
           </form>
         </section>
         <section class="quick-start"><div class="quick-icon" aria-hidden="true">✎</div><div><h3>连接完成，去聊天里试一试</h3><p>文生图：/codex画图 图片描述<br>图生图：附带或引用一张图片，发送 /codex改图 修改要求<br>模型：/codex模型 查看列表，/codex模型 2 切换到编号 2。<br>账号额度：/codex额度，查看用量与重置时间。</p><code>/codex改图 保留主体，把背景改成雪山</code></div><span class="tag subtle">文生图 · 图生图</span></section>
